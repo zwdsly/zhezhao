@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>图片数字遮罩背诵器</title>
+  <style>
+    :root{
+      --bg:#f6f7fb;
+      --card:#ffffff;
+      --text:#1f2937;
+      --muted:#6b7280;
+      --brand:#2563eb;
+      --border:#e5e7eb;
+      --danger:#ef4444;
+      --ok:#16a34a;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background:linear-gradient(180deg,#f8fbff 0%,var(--bg) 100%);
+      color:var(--text);
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;
+    }
+    .app{max-width:1180px;margin:0 auto;padding:22px 16px 40px}
+    .hero{
+      display:flex;
+      justify-content:space-between;
+      gap:16px;
+      align-items:flex-start;
+      margin-bottom:14px;
+    }
+    h1{font-size:28px;margin:0 0 8px;font-weight:800;letter-spacing:.2px}
+    .sub{margin:0;color:var(--muted);line-height:1.6;font-size:14px}
+    .badge{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;padding:7px 10px;border-radius:999px;font-size:13px;white-space:nowrap}
+    .panel{
+      background:rgba(255,255,255,.92);
+      border:1px solid var(--border);
+      border-radius:18px;
+      box-shadow:0 10px 30px rgba(15,23,42,.06);
+      padding:14px;
+      margin:14px 0;
+    }
+    .controls{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+    .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .row + .row{margin-top:10px}
+    input[type="file"]{
+      width:100%;
+      padding:11px;
+      border:1px dashed #cbd5e1;
+      border-radius:12px;
+      background:#f8fafc;
+    }
+    button{
+      border:0;
+      border-radius:11px;
+      padding:10px 14px;
+      cursor:pointer;
+      color:white;
+      background:var(--brand);
+      font-weight:700;
+      box-shadow:0 6px 14px rgba(37,99,235,.17);
+    }
+    button.secondary{background:#475569;box-shadow:none}
+    button.ghost{background:#eef2ff;color:#1d4ed8;box-shadow:none;border:1px solid #c7d2fe}
+    button.warn{background:#dc2626;box-shadow:none}
+    button.ok{background:#16a34a;box-shadow:none}
+    button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+    label.ctrl{display:flex;align-items:center;gap:8px;color:#334155;font-size:14px;min-width:210px}
+    input[type="range"]{width:130px}
+    .status{
+      display:grid;
+      grid-template-columns:1fr auto;
+      gap:12px;
+      align-items:center;
+      color:#475569;
+      font-size:14px;
+    }
+    progress{width:100%;height:10px;border-radius:999px;overflow:hidden}
+    progress::-webkit-progress-bar{background:#e5e7eb;border-radius:999px}
+    progress::-webkit-progress-value{background:var(--brand);border-radius:999px}
+    .stagePanel{overflow:auto;text-align:center;min-height:420px}
+    #stage{
+      position:relative;
+      display:inline-block;
+      max-width:100%;
+      line-height:0;
+      border-radius:16px;
+      overflow:hidden;
+      background:white;
+      box-shadow:0 20px 50px rgba(15,23,42,.12);
+      user-select:none;
+      touch-action:none;
+    }
+    #previewImg{display:block;max-width:100%;height:auto}
+    #maskLayer{position:absolute;inset:0;pointer-events:none;line-height:normal}
+    .mask{
+      position:absolute;
+      border-radius:6px;
+      background:rgba(245,230,222,.97);
+      border:1px solid rgba(255,255,255,.7);
+      box-shadow:0 1px 3px rgba(15,23,42,.10);
+      cursor:pointer;
+      pointer-events:auto;
+      transition:opacity .12s ease, transform .12s ease, background .12s ease, border-color .12s ease;
+    }
+    .mask:hover{transform:scale(1.02);outline:2px solid rgba(37,99,235,.34)}
+    .mask.revealed{
+      background:transparent !important;
+      box-shadow:none;
+      border:1.5px dashed rgba(37,99,235,.42);
+      opacity:.55;
+    }
+    .hide-outline .mask.revealed{display:none}
+    .tempMask{
+      position:absolute;
+      border:2px dashed #2563eb;
+      background:rgba(37,99,235,.12);
+      border-radius:6px;
+      pointer-events:none;
+    }
+    .tips{color:#64748b;line-height:1.7;font-size:13px;margin:8px 0 0}
+    .count{font-size:13px;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:6px 10px}
+    .small{font-size:12px;color:#64748b}
+    .manual-on{outline:2px solid rgba(22,163,74,.36)}
+    @media(max-width:850px){.hero,.controls{grid-template-columns:1fr;display:block}.badge{display:inline-block;margin-top:10px}.controls{display:block}.controls > div + div{margin-top:12px}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="hero">
+      <div>
+        <h1>图片数字遮罩背诵器</h1>
+        <p class="sub">上传一张参数表图片，网页会用 OCR 识别含数字的文字块并自动遮住。点击遮罩可单独揭开，适合背规格、价格、参数。</p>
+      </div>
+      <div class="badge">本地网页 · 无需后端</div>
+    </div>
+
+    <section class="panel controls">
+      <div>
+        <input id="imageInput" type="file" accept="image/*" />
+        <p class="tips">建议用 Chrome / Edge 打开。首次识别需要联网加载 OCR 库，之后按浏览器缓存情况可能更快。</p>
+      </div>
+      <div>
+        <div class="row">
+          <button id="ocrBtn" disabled>识别数字并生成遮罩</button>
+          <button id="showAllBtn" class="secondary" disabled>全部显示遮罩</button>
+          <button id="hideAllBtn" class="ghost" disabled>全部去掉遮罩</button>
+          <button id="exportBtn" class="ok" disabled>导出 PNG</button>
+        </div>
+        <div class="row">
+          <button id="manualBtn" class="ghost" disabled>手动添加遮罩：关</button>
+          <button id="clearBtn" class="warn" disabled>清空遮罩</button>
+          <span id="countText" class="count">遮罩 0 个</span>
+        </div>
+        <div class="row">
+          <label class="ctrl">忽略顶部区域
+            <input id="ignoreTop" type="range" min="0" max="45" value="26" />
+            <span id="ignoreTopVal">26%</span>
+          </label>
+          <label class="ctrl">遮罩外扩
+            <input id="pad" type="range" min="0" max="18" value="5" />
+            <span id="padVal">5px</span>
+          </label>
+          <label class="ctrl">遮罩透明度
+            <input id="opacity" type="range" min="70" max="100" value="96" />
+            <span id="opacityVal">96%</span>
+          </label>
+        </div>
+        <div class="row">
+          <label class="ctrl" style="min-width:290px">
+            <input id="outlineToggle" type="checkbox" checked /> 已揭开的遮罩显示虚线轮廓
+          </label>
+          <span class="small">提示：按住 Alt / Option 点击遮罩，可以删除该遮罩。</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel status">
+      <div>
+        <div id="statusText">请先上传图片。</div>
+        <progress id="progress" max="1" value="0"></progress>
+      </div>
+      <div id="sizeText" class="small"></div>
+    </section>
+
+    <section class="panel stagePanel">
+      <div id="stage" class="hide-outline">
+        <img id="previewImg" alt="预览图片" />
+        <div id="maskLayer"></div>
+      </div>
+      <p class="tips">手动添加遮罩：打开后，在图片上拖拽即可补充遮罩。OCR 漏掉的数字可以用这个功能补上。</p>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+  <script>
+    const imageInput = document.getElementById('imageInput');
+    const img = document.getElementById('previewImg');
+    const stage = document.getElementById('stage');
+    const maskLayer = document.getElementById('maskLayer');
+    const ocrBtn = document.getElementById('ocrBtn');
+    const showAllBtn = document.getElementById('showAllBtn');
+    const hideAllBtn = document.getElementById('hideAllBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const manualBtn = document.getElementById('manualBtn');
+    const statusText = document.getElementById('statusText');
+    const progress = document.getElementById('progress');
+    const sizeText = document.getElementById('sizeText');
+    const countText = document.getElementById('countText');
+    const ignoreTop = document.getElementById('ignoreTop');
+    const ignoreTopVal = document.getElementById('ignoreTopVal');
+    const padInput = document.getElementById('pad');
+    const padVal = document.getElementById('padVal');
+    const opacityInput = document.getElementById('opacity');
+    const opacityVal = document.getElementById('opacityVal');
+    const outlineToggle = document.getElementById('outlineToggle');
+
+    let masks = [];
+    let idSeed = 1;
+    let naturalW = 0;
+    let naturalH = 0;
+    let originalFileName = 'masked-image';
+    let manualMode = false;
+    let dragStart = null;
+    let tempDiv = null;
+    let sampleCanvas = document.createElement('canvas');
+    let sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+    function setStatus(text, p = null){
+      statusText.textContent = text;
+      if (p !== null) progress.value = Math.max(0, Math.min(1, p));
+    }
+
+    function setButtons(hasImage){
+      ocrBtn.disabled = !hasImage;
+      manualBtn.disabled = !hasImage;
+      exportBtn.disabled = !hasImage;
+      const hasMasks = masks.length > 0;
+      showAllBtn.disabled = !hasMasks;
+      hideAllBtn.disabled = !hasMasks;
+      clearBtn.disabled = !hasMasks;
+    }
+
+    function updateCount(){
+      const visible = masks.filter(m => m.visible).length;
+      countText.textContent = `遮罩 ${masks.length} 个｜显示 ${visible} 个`;
+      setButtons(!!naturalW);
+    }
+
+    function rgbaFromBase(base){
+      const alpha = Number(opacityInput.value) / 100;
+      return `rgba(${base[0]}, ${base[1]}, ${base[2]}, ${alpha})`;
+    }
+
+    function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+    function getPoint(evt){
+      const rect = stage.getBoundingClientRect();
+      return {
+        x: clamp((evt.clientX - rect.left) / rect.width * naturalW, 0, naturalW),
+        y: clamp((evt.clientY - rect.top) / rect.height * naturalH, 0, naturalH)
+      };
+    }
+
+    function renderMasks(){
+      maskLayer.innerHTML = '';
+      stage.classList.toggle('hide-outline', !outlineToggle.checked);
+      for (const m of masks){
+        const div = document.createElement('div');
+        div.className = 'mask' + (m.visible ? '' : ' revealed');
+        div.style.left = (m.x0 / naturalW * 100) + '%';
+        div.style.top = (m.y0 / naturalH * 100) + '%';
+        div.style.width = ((m.x1 - m.x0) / naturalW * 100) + '%';
+        div.style.height = ((m.y1 - m.y0) / naturalH * 100) + '%';
+        div.style.background = rgbaFromBase(m.base || [245,230,222]);
+        div.title = `${m.text || '手动遮罩'}\n点击：揭开/盖上\nAlt/Option 点击：删除`;
+        div.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (e.altKey || e.metaKey){
+            masks = masks.filter(x => x.id !== m.id);
+          } else {
+            m.visible = !m.visible;
+          }
+          renderMasks();
+          updateCount();
+        });
+        maskLayer.appendChild(div);
+      }
+      updateCount();
+    }
+
+    function resetMasks(){
+      masks = [];
+      renderMasks();
+      updateCount();
+    }
+
+    imageInput.addEventListener('change', () => {
+      const file = imageInput.files && imageInput.files[0];
+      if (!file) return;
+      originalFileName = file.name.replace(/\.[^.]+$/, '') || 'masked-image';
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        naturalW = img.naturalWidth;
+        naturalH = img.naturalHeight;
+        sampleCanvas.width = naturalW;
+        sampleCanvas.height = naturalH;
+        sampleCtx.clearRect(0,0,naturalW,naturalH);
+        sampleCtx.drawImage(img, 0, 0, naturalW, naturalH);
+        sizeText.textContent = `${naturalW} × ${naturalH}px`;
+        resetMasks();
+        setStatus('图片已加载，可以开始识别。', 0);
+        setButtons(true);
+      };
+      img.src = url;
+    });
+
+    ignoreTop.addEventListener('input', () => ignoreTopVal.textContent = ignoreTop.value + '%');
+    padInput.addEventListener('input', () => padVal.textContent = padInput.value + 'px');
+    opacityInput.addEventListener('input', () => { opacityVal.textContent = opacityInput.value + '%'; renderMasks(); });
+    outlineToggle.addEventListener('change', renderMasks);
+
+    function looksLikeNumericSpec(text){
+      const t = (text || '').trim();
+      if (!/\d/.test(t)) return false;
+      // 尽量不遮顶部型号/标题；主要靠“忽略顶部区域”控制，这里再做一层弱过滤。
+      if (/^vivo$/i.test(t)) return false;
+      return true;
+    }
+
+    function sampleBackground(x0, y0, x1, y1){
+      const sx0 = Math.floor(clamp(x0 - 6, 0, naturalW - 1));
+      const sy0 = Math.floor(clamp(y0 - 6, 0, naturalH - 1));
+      const sx1 = Math.ceil(clamp(x1 + 6, sx0 + 1, naturalW));
+      const sy1 = Math.ceil(clamp(y1 + 6, sy0 + 1, naturalH));
+      const w = sx1 - sx0, h = sy1 - sy0;
+      try{
+        const data = sampleCtx.getImageData(sx0, sy0, w, h).data;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < data.length; i += 4){
+          const rr = data[i], gg = data[i+1], bb = data[i+2], aa = data[i+3];
+          const bright = (rr + gg + bb) / 3;
+          // 只取比较亮的背景像素，尽量避开黑字和红字。
+          if (aa > 200 && bright > 170){
+            r += rr; g += gg; b += bb; n++;
+          }
+        }
+        if (n > 10){
+          return [
+            Math.round(clamp(r / n + 6, 0, 255)),
+            Math.round(clamp(g / n + 6, 0, 255)),
+            Math.round(clamp(b / n + 6, 0, 255))
+          ];
+        }
+      }catch(e){}
+      return [245, 230, 222];
+    }
+
+    function overlapsTooMuch(a, b){
+      const x0 = Math.max(a.x0, b.x0), y0 = Math.max(a.y0, b.y0);
+      const x1 = Math.min(a.x1, b.x1), y1 = Math.min(a.y1, b.y1);
+      const inter = Math.max(0, x1-x0) * Math.max(0, y1-y0);
+      const areaA = Math.max(1, (a.x1-a.x0)*(a.y1-a.y0));
+      const areaB = Math.max(1, (b.x1-b.x0)*(b.y1-b.y0));
+      return inter / Math.min(areaA, areaB) > 0.72;
+    }
+
+    function addMask(box, text=''){
+      const minSize = 4;
+      if ((box.x1 - box.x0) < minSize || (box.y1 - box.y0) < minSize) return;
+      const m = {
+        id: idSeed++,
+        x0: clamp(box.x0, 0, naturalW),
+        y0: clamp(box.y0, 0, naturalH),
+        x1: clamp(box.x1, 0, naturalW),
+        y1: clamp(box.y1, 0, naturalH),
+        text,
+        visible: true,
+        base: sampleBackground(box.x0, box.y0, box.x1, box.y1)
+      };
+      if (m.x1 <= m.x0 || m.y1 <= m.y0) return;
+      if (masks.some(old => overlapsTooMuch(old, m))) return;
+      masks.push(m);
+    }
+
+    ocrBtn.addEventListener('click', async () => {
+      if (!naturalW || !window.Tesseract){
+        setStatus('OCR 库还没加载完成，请稍等或检查网络。', 0);
+        return;
+      }
+      ocrBtn.disabled = true;
+      setStatus('正在准备 OCR 引擎……', 0.02);
+      resetMasks();
+      const pad = Number(padInput.value);
+      const ignoreY = naturalH * Number(ignoreTop.value) / 100;
+      try{
+        const worker = Tesseract.createWorker({
+          logger: m => {
+            if (m.status === 'recognizing text'){
+              setStatus(`正在识别文字……${Math.round((m.progress || 0) * 100)}%`, m.progress || 0);
+            } else if (m.status){
+              setStatus(`OCR：${m.status}`, Math.min(0.2, m.progress || 0));
+            }
+          }
+        });
+        await worker.load();
+        await worker.loadLanguage('eng');
+        await worker.initialize('eng');
+        await worker.setParameters({
+          preserve_interword_spaces: '1'
+        });
+        const result = await worker.recognize(img);
+        await worker.terminate();
+
+        const words = (result && result.data && result.data.words) ? result.data.words : [];
+        for (const w of words){
+          const text = (w.text || '').trim();
+          if (!looksLikeNumericSpec(text)) continue;
+          const b = w.bbox || {};
+          if (b.y1 < ignoreY) continue;
+          const confidence = typeof w.confidence === 'number' ? w.confidence : 100;
+          if (confidence < 15) continue;
+          addMask({
+            x0: b.x0 - pad,
+            y0: b.y0 - Math.max(2, pad * 0.55),
+            x1: b.x1 + pad,
+            y1: b.y1 + Math.max(2, pad * 0.55)
+          }, text);
+        }
+        renderMasks();
+        if (masks.length){
+          setStatus(`识别完成：已生成 ${masks.length} 个遮罩。可以点击遮罩逐个揭开。`, 1);
+        } else {
+          setStatus('没有识别到数字。可以调低“忽略顶部区域”，或打开“手动添加遮罩”。', 1);
+        }
+      }catch(err){
+        console.error(err);
+        setStatus('识别失败：请确认网络可访问 OCR 库，或换 Chrome / Edge 重新打开。', 0);
+      }finally{
+        setButtons(true);
+      }
+    });
+
+    showAllBtn.addEventListener('click', () => {
+      masks.forEach(m => m.visible = true);
+      renderMasks();
+      setStatus('已全部显示遮罩。', 1);
+    });
+    hideAllBtn.addEventListener('click', () => {
+      masks.forEach(m => m.visible = false);
+      renderMasks();
+      setStatus('已全部去掉遮罩。', 1);
+    });
+    clearBtn.addEventListener('click', () => {
+      resetMasks();
+      setStatus('遮罩已清空。', 0);
+    });
+
+    manualBtn.addEventListener('click', () => {
+      manualMode = !manualMode;
+      manualBtn.textContent = manualMode ? '手动添加遮罩：开' : '手动添加遮罩：关';
+      manualBtn.classList.toggle('ok', manualMode);
+      manualBtn.classList.toggle('ghost', !manualMode);
+      stage.classList.toggle('manual-on', manualMode);
+      setStatus(manualMode ? '手动模式已开启：在图片上拖拽添加遮罩。' : '手动模式已关闭。', progress.value);
+    });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (!manualMode || !naturalW || e.target.classList.contains('mask')) return;
+      e.preventDefault();
+      dragStart = getPoint(e);
+      tempDiv = document.createElement('div');
+      tempDiv.className = 'tempMask';
+      maskLayer.appendChild(tempDiv);
+      stage.setPointerCapture(e.pointerId);
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (!dragStart || !tempDiv) return;
+      const p = getPoint(e);
+      const x0 = Math.min(dragStart.x, p.x), y0 = Math.min(dragStart.y, p.y);
+      const x1 = Math.max(dragStart.x, p.x), y1 = Math.max(dragStart.y, p.y);
+      tempDiv.style.left = (x0 / naturalW * 100) + '%';
+      tempDiv.style.top = (y0 / naturalH * 100) + '%';
+      tempDiv.style.width = ((x1 - x0) / naturalW * 100) + '%';
+      tempDiv.style.height = ((y1 - y0) / naturalH * 100) + '%';
+    });
+
+    stage.addEventListener('pointerup', (e) => {
+      if (!dragStart || !tempDiv) return;
+      const p = getPoint(e);
+      const x0 = Math.min(dragStart.x, p.x), y0 = Math.min(dragStart.y, p.y);
+      const x1 = Math.max(dragStart.x, p.x), y1 = Math.max(dragStart.y, p.y);
+      tempDiv.remove();
+      tempDiv = null;
+      dragStart = null;
+      if ((x1 - x0) > 6 && (y1 - y0) > 6){
+        addMask({x0, y0, x1, y1}, '手动遮罩');
+        renderMasks();
+      }
+      try{ stage.releasePointerCapture(e.pointerId); }catch(_e){}
+    });
+
+    function roundRect(ctx, x, y, w, h, r){
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    exportBtn.addEventListener('click', () => {
+      if (!naturalW) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = naturalW;
+      canvas.height = naturalH;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, naturalW, naturalH);
+      for (const m of masks.filter(x => x.visible)){
+        const base = m.base || [245,230,222];
+        ctx.fillStyle = rgbaFromBase(base);
+        roundRect(ctx, m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0, 8);
+        ctx.fill();
+      }
+      const a = document.createElement('a');
+      a.download = `${originalFileName}-数字遮罩.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+      setStatus('已导出当前显示状态的 PNG。', 1);
+    });
+
+    setButtons(false);
+    stage.classList.toggle('hide-outline', !outlineToggle.checked);
+  </script>
+</body>
+</html>
